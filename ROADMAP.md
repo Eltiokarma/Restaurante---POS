@@ -735,6 +735,12 @@ Especificación completa entregada junto al rediseño. Orden acordado:
       Queda solo "IR AHÍ ↓" (dice qué falta) y el botón de confirmar cambia a "CONFIRMAR SIN
       COMPLETAR", que pasa a la ventana; la comanda sale con "FALTA ELEGIR". El "×2
       comandas" lleva 🖨 y hace lo mismo.
+- [x] **El botón de confirmar anuncia el pago**: debajo de "CONFIRMAR PEDIDO" y "CONFIRMAR SIN
+      COMPLETAR" se lee "Sigue: el pago →".
+- [x] **La clave ya no se pide a cada rato**: `bloqueo_pantalla` (Admin → Ajustes), apagado
+      por defecto, decide si terminal y caja se bloquean al apagarse la pantalla o sin uso.
+      Apagado: con el equipo encendido el PIN se pone una vez por turno (sesión de 14 h) y con el
+      equipo apagado no se pide nada. El cajón, las autorizaciones y el admin siguen con clave.
 - [x] **Alza de S/ 1 en los segundos**: `services/alza_precios.py` corre una vez al arrancar
       (marca en `config`). Solo sube montos exactos: menú S/ 11 → 12 (hoy y guardados),
       segundo suelto o extra S/ 10 → 11; causa y papa a la huancaína sin recargo quedan en

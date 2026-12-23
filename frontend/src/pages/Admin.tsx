@@ -3738,6 +3738,14 @@ function TabConfig({ onSesionVencida }: { onSesionVencida: () => void }) {
       <label className="config-toggle">
         <input
           type="checkbox"
+          checked={config.bloqueo_pantalla ?? false}
+          onChange={(e) => setConfig({ ...config, bloqueo_pantalla: e.target.checked })}
+        />
+        📴 Bloquear la pantalla al apagarla o dejarla sin usar (terminal y caja vuelven a pedir el PIN)
+      </label>
+      <label className="config-toggle">
+        <input
+          type="checkbox"
           checked={config.terminal_solo_menus}
           onChange={(e) => setConfig({ ...config, terminal_solo_menus: e.target.checked })}
         />

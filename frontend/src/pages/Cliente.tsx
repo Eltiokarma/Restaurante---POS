@@ -813,6 +813,7 @@ export function Cliente() {
               onClick={() => irAVentana(1)}
             >
               {faltaElegir ? 'CONFIRMAR SIN COMPLETAR' : '✅ CONFIRMAR PEDIDO'}
+              <small className="confirmar-sigue">Sigue: el pago →</small>
             </button>
             {/* Chiquito: confirma e imprime 2 comandas (una para la guía) */}
             <button

@@ -6491,6 +6491,16 @@ select:focus-visible {
 
 .ir-ahi-accion { white-space: nowrap; }
 
+/* Segunda línea del botón: la pantalla siguiente es la del pago */
+.confirmar-sigue {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 /* Falta algo: el botón de confirmar deja de ser verde */
 .boton-confirmar.confirmar-incompleto:not(:disabled) {
   background: var(--aji);

@@ -40,17 +40,22 @@ function guardarBloqueada(valor: boolean) {
  * el pedido a medio armar no se pierde.
  *
  * - Equipo activo (Admin → Equipo): "¿Quién eres?" con el nombre y el PIN
- *   de cada persona; al apagarse la pantalla o tras un rato sin tocarla se
- *   vuelve a pedir (y ahí puede entrar otra persona: cambio de turno). La
- *   caja solo deja entrar a cajeros y admins.
- * - Equipo apagado: en la terminal, el PIN del cajón (si hay uno puesto);
- *   en la caja, nada (como siempre).
+ *   de cada persona, una vez por turno (la sesión dura 14 horas). Para que
+ *   entre otra está "Cambiar". La caja solo deja entrar a cajeros y admins.
+ * - Equipo apagado: no pide nada.
+ * - Con `bloqueo_pantalla` encendido (Admin → Ajustes; apagado por
+ *   pedido del dueño) vuelve a pedir el PIN al apagarse la pantalla o tras
+ *   un rato sin tocarla; con el equipo apagado, el PIN del cajón y solo en
+ *   la terminal.
  */
 export function BloqueoTerminal({ pagina, children }: { pagina: Pagina; children: ReactNode }) {
   const [equipo, setEquipo] = useState(false)
   const [conPinCajon, setConPinCajon] = useState(false)
   const [sesion, setSesionEstado] = useState<SesionEquipo | null>(getSesion)
+  const [conBloqueo, setConBloqueo] = useState(false)
   const [bloqueada, setBloqueadaEstado] = useState(leerBloqueada)
+  // "Cambiar" (otra persona) no es un bloqueo: funciona con él apagado
+  const [cambiando, setCambiando] = useState(false)
   const ultimaActividad = useRef(Date.now())
 
   const setBloqueada = useCallback((valor: boolean) => {
@@ -62,12 +67,18 @@ export function BloqueoTerminal({ pagina, children }: { pagina: Pagina; children
   // entera sola
   useEffect(() => {
     const cargar = () => api.config()
-      .then((c) => { setEquipo(!!c.equipo_activo); setConPinCajon(!!c.gaveta_con_pin) })
+      .then((c) => {
+        setEquipo(!!c.equipo_activo)
+        setConPinCajon(!!c.gaveta_con_pin)
+        setConBloqueo(!!c.bloqueo_pantalla)
+        // La tablet que quedó bloqueada de antes se libera sola
+        if (!c.bloqueo_pantalla) setBloqueada(false)
+      })
       .catch(() => {})
     cargar()
     const intervalo = window.setInterval(cargar, 30_000)
     return () => window.clearInterval(intervalo)
-  }, [])
+  }, [setBloqueada])
 
   // La sesión vive en api.ts (localStorage): se escucha para enterarse
   // cuando entra otra persona o cuando venció (401)
@@ -89,7 +100,7 @@ export function BloqueoTerminal({ pagina, children }: { pagina: Pagina; children
     }
   }, [equipo])
 
-  const candado = equipo || (pagina === 'terminal' && conPinCajon)
+  const candado = conBloqueo && (equipo || (pagina === 'terminal' && conPinCajon))
 
   useEffect(() => {
     if (!candado) return
@@ -114,6 +125,7 @@ export function BloqueoTerminal({ pagina, children }: { pagina: Pagina; children
 
   const desbloquear = () => {
     setBloqueada(false)
+    setCambiando(false)
     ultimaActividad.current = Date.now()
   }
 
@@ -121,22 +133,23 @@ export function BloqueoTerminal({ pagina, children }: { pagina: Pagina; children
     return (
       <>
         {children}
-        {pagina === 'terminal' && conPinCajon && bloqueada && <CandadoCajon onAbrir={desbloquear} />}
+        {candado && bloqueada && <CandadoCajon onAbrir={desbloquear} />}
       </>
     )
   }
 
   const permitida = sesion !== null && ROLES_PAGINA[pagina].includes(sesion.usuario.rol)
+  const pideEntrar = !permitida || cambiando || (conBloqueo && bloqueada)
   return (
     <>
       {children}
-      {permitida && !bloqueada && (
+      {!pideEntrar && (
         <ChipSesion
           sesion={sesion}
-          onCambiar={() => setBloqueada(true)}
+          onCambiar={() => setCambiando(true)}
         />
       )}
-      {(!permitida || bloqueada) && (
+      {pideEntrar && (
         <QuienEres
           pagina={pagina}
           actual={permitida ? sesion : null}

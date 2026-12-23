@@ -506,6 +506,8 @@ export interface ConfigOut {
   cocina_tanda_max_tickets: number
   // Perfiles del equipo (admin / cajero / mozo) con PIN por persona
   equipo_activo?: boolean
+  // Volver a pedir el PIN al apagarse la pantalla o sin uso (apagado por defecto)
+  bloqueo_pantalla?: boolean
 }
 
 // --- Finanzas: lo que solo el dueño sabe (fijos y planilla) más el
