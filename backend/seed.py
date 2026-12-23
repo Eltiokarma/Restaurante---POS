@@ -61,7 +61,7 @@ def main() -> None:
             segundos = [p for n, p in por_nombre.items() if p.categoria == "fondo"]
             bebidas = [p for n, p in por_nombre.items() if p.categoria == "bebida"]
             if entradas and segundos:
-                plantilla = MenuPlantilla(nombre="Menú del día", precio=11.00,
+                plantilla = MenuPlantilla(nombre="Menú del día", precio=12.00,
                                           activo_hoy=True, en_catalogo=True)
                 t1 = MenuTiempo(orden=1, rotulo="Entrada o sopa", obligatorio=True,
                                 precio_extra=3.00, descuento_si_se_quita=1.00)
@@ -74,7 +74,7 @@ def main() -> None:
                     t3.alternativas = [MenuAlternativa(plato_id=bebidas[0].id)]
                     plantilla.tiempos.append(t3)
                 db.add(plantilla)
-                print("Menú encadenado de ejemplo creado (Menú del día S/ 11.00).")
+                print("Menú encadenado de ejemplo creado (Menú del día S/ 12.00).")
 
         if db.query(Mesa).count() == 0:
             for n in range(1, 5):

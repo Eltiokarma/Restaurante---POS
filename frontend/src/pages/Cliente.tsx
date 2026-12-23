@@ -42,10 +42,10 @@ type Pantalla = 'inicio' | 'menu' | 'resumen' | 'countdown' | 'final' | 'modific
 
 // Cómo pagó, dicho al confirmar (pedido del dueño: antes un solo "OK y
 // pagó" asumía efectivo y el Yape descuadraba la caja)
-const PAGOS_TERMINAL: { pago: Exclude<PagoTerminal, 'pendiente'>; texto: string; corto: string }[] = [
-  { pago: 'efectivo', texto: '💵 Pagó efectivo', corto: 'Efectivo' },
-  { pago: 'yape', texto: '📱 Pagó Yape', corto: 'Yape' },
-  { pago: 'mixto', texto: '💵📱 Pagó mixto', corto: 'Mixto' },
+const PAGOS_TERMINAL: { pago: Exclude<PagoTerminal, 'pendiente'>; texto: string }[] = [
+  { pago: 'efectivo', texto: '💵 Pagó efectivo' },
+  { pago: 'yape', texto: '📱 Pagó Yape' },
+  { pago: 'mixto', texto: '💵📱 Pagó mixto' },
 ]
 
 export function Cliente() {
@@ -97,7 +97,7 @@ export function Cliente() {
   // Con 30+ mesas la parrilla come la pantalla: vive plegada y lo elegido
   // se ve en la cabecera del pliegue
   const [mostrarMesas, setMostrarMesas] = useState(false)
-  // Guía de lo que falta (4b): la barra de abajo nombra el hueco y "IR AHÍ"
+  // Guía de lo que falta: el botón "IR AHÍ" de abajo nombra el hueco y
   // abre las opciones de ese plato en el ticket de la persona
   // La flecha de "IR AHÍ" rebota SOLO si la tarjeta pendiente quedó fuera
   // de vista (detalle del handoff: movimiento permanente en táctil cansa)
@@ -112,6 +112,17 @@ export function Cliente() {
       numero: carrito.menus.slice(0, idx + 1).filter((x) => x.menu.id === m.menu.id).length,
     })),
   )
+
+  const faltaElegir = pendientesMenus.length > 0
+  // "Falta el segundo de la Persona 1 (y 2 más)"
+  const textoPendiente = (() => {
+    const primero = pendientesMenus[0]
+    if (!primero) return ''
+    const rotulo = primero.rotulo.toLowerCase()
+    const articulo = /^(entrada|sopa|bebida|gaseosa)/.test(rotulo) ? 'la' : 'el'
+    const otros = pendientesMenus.length - 1
+    return `Falta ${articulo} ${rotulo} de la Persona ${primero.numero}${otros > 0 ? ` y ${otros} más` : ''}`
+  })()
 
   const primerPendienteIdx = carrito.menus.findIndex((m) => tiemposPendientes(m).length > 0)
 
@@ -210,7 +221,6 @@ export function Cliente() {
       setEntrega('separado')
       setMesasElegidas([])
       setCopias(1)
-      setPagoElegido(undefined)
       setMostrarMesas(false)
       usoVoz.current = false
       usoTactil.current = false
@@ -280,9 +290,7 @@ export function Cliente() {
   const vozDirecta = (items: VozItemResuelto[], menus: MenuCarrito[], extras: ExtrasVoz) => {
     agregarItemsVoz(items, menus, extras)
     setVozAbierta(false)
-    setCopias(1)
-    setPagoElegido(undefined)
-    setPantalla('countdown')
+    irAVentana(1)
   }
 
   // El botón vive dentro del área táctil de inicio: un toque dispara los
@@ -341,12 +349,9 @@ export function Cliente() {
   const sinPlatos = carrito.menus.length === 0 && carrito.items.length === 0
 
   const guardandoRef = useRef(false)
-  // "Pagó efectivo / Yape / mixto" o "No pagó" dicho antes de la ventana
-  // (seguir sin elegir): al vencer la ventana se confirma con eso
-  const [pagoElegido, setPagoElegido] = useState<PagoTerminal | undefined>(undefined)
-  const irAVentana = (pago?: PagoTerminal) => {
-    setCopias(1)
-    setPagoElegido(pago)
+  // A la ventana de cancelación, que es donde se dice si pagó y cómo
+  const irAVentana = (comandas: 1 | 2) => {
+    setCopias(comandas)
     setPantalla('countdown')
   }
 
@@ -557,7 +562,7 @@ export function Cliente() {
         {copias > 1 && <p className="aviso-dos-comandas">🖨 Saldrán {copias} comandas</p>}
         <CountdownCancel
           duracionSeg={config?.ventana_cancelacion_seg ?? 30}
-          onTerminado={() => confirmarDefinitivo(pagoElegido)}
+          onTerminado={() => confirmarDefinitivo()}
         />
         <div className="resumen-breve">
           {carrito.menus.map((m, idx) => (
@@ -597,7 +602,7 @@ export function Cliente() {
           {PAGOS_TERMINAL.map(({ pago, texto }) => (
             <button
               key={pago}
-              className={`boton-grande boton-confirmar ${pagoElegido === pago ? 'pago-elegido' : ''}`}
+              className="boton-grande boton-confirmar"
               onClick={() => confirmarDefinitivo(pago)}
               disabled={guardando}
             >
@@ -605,7 +610,7 @@ export function Cliente() {
             </button>
           ))}
           <button
-            className={`boton-grande boton-secundario ${pagoElegido === 'pendiente' ? 'pago-elegido' : ''}`}
+            className="boton-grande boton-secundario"
             onClick={() => confirmarDefinitivo('pendiente')}
             disabled={guardando}
           >
@@ -784,40 +789,15 @@ export function Cliente() {
           </>
         )}
         <div className="pie-resumen">
-          {carrito.menus.length > 0 && carrito.totalItems > 0 && (
-            <div className={`barra-guia ${pendientesMenus.length > 0 ? 'guia-falta' : 'guia-lista'}`}>
-              {pendientesMenus.length > 0 ? (
-                <>
-                  <span className="barra-guia-texto">
-                    <span className="guia-kicker">
-                      Falta {pendientesMenus.length} cosa{pendientesMenus.length === 1 ? '' : 's'}
-                    </span>
-                    Elegir {pendientesMenus[0].rotulo.toLowerCase()} de la Persona {pendientesMenus[0].numero}
-                  </span>
-                  <button className="boton-ir-ahi" onClick={irAlPendiente}>
-                    IR AHÍ <span className={pendienteALaVista ? '' : 'flecha-rebota'} aria-hidden="true">↓</span>
-                  </button>
-                  {/* Pedido del dueño: el ticket puede salir sin elegirlo
-                      (sale "FALTA ELEGIR") y de una se dice si pagó */}
-                  <div className="sin-elegir-pago" role="group" aria-label="Seguir sin elegir">
-                    <span className="sin-elegir-rotulo">Así nomás:</span>
-                    {PAGOS_TERMINAL.map(({ pago, corto }) => (
-                      <button key={pago} className="boton-sin-elegir-pago pagado" onClick={() => irAVentana(pago)}>
-                        {corto}
-                      </button>
-                    ))}
-                    <button className="boton-sin-elegir-pago pendiente" onClick={() => irAVentana('pendiente')}>
-                      No pagó
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <span className="barra-guia-texto">
-                  <span className="guia-kicker">Ya no falta nada</span>
-                  ✓ Todo elegido: confirma cuando quieras
-                </span>
-              )}
-            </div>
+          {/* Sin burbuja ni botones de pago (pedido del dueño): el pago se
+              elige una sola vez, en la pantalla siguiente */}
+          {faltaElegir && (
+            <button className="boton-ir-ahi" onClick={irAlPendiente}>
+              <span className="ir-ahi-falta">{textoPendiente}</span>
+              <span className="ir-ahi-accion">
+                IR AHÍ <span className={pendienteALaVista ? '' : 'flecha-rebota'} aria-hidden="true">↓</span>
+              </span>
+            </button>
           )}
           <div className="botones-resumen">
             {!soloMenus && (
@@ -825,31 +805,22 @@ export function Cliente() {
                 ← Modificar
               </button>
             )}
+            {/* Si falta algo igual pasa: la comanda sale con "FALTA ELEGIR" */}
             <button
-              className="boton-grande boton-confirmar"
+              className={`boton-grande boton-confirmar ${faltaElegir ? 'confirmar-incompleto' : ''}`}
               disabled={sinPlatos || guardando}
-              onClick={() => {
-                setCopias(1)
-                // Con huecos pendientes, confirmar LLEVA al hueco: el 422
-                // del final deja de existir
-                if (pendientesMenus.length > 0) irAlPendiente()
-                else { setPagoElegido(undefined); setPantalla('countdown') }
-              }}
+              onClick={() => irAVentana(1)}
             >
-              ✅ CONFIRMAR PEDIDO
+              {faltaElegir ? 'CONFIRMAR SIN COMPLETAR' : '✅ CONFIRMAR PEDIDO'}
             </button>
             {/* Chiquito: confirma e imprime 2 comandas (una para la guía) */}
             <button
               className="boton-dos-comandas"
               disabled={sinPlatos || guardando}
-              onClick={() => {
-                setCopias(2)
-                if (pendientesMenus.length > 0) irAlPendiente()
-                else { setPagoElegido(undefined); setPantalla('countdown') }
-              }}
+              onClick={() => irAVentana(2)}
               title="Confirmar e imprimir 2 comandas"
             >
-              ✅ ×2<small>comandas</small>
+              🖨 ×2<small>comandas</small>
             </button>
           </div>
         </div>

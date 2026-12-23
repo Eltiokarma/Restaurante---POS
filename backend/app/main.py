@@ -14,6 +14,7 @@ from .routes import (
     admin, bebidas, caja, cancellations, config, equipo, finanzas, impresion, insumos,
     mantenimiento, menu, mesas, modificar, orders, stats, voice,
 )
+from .services.alza_precios import aplicar_alza_de_segundos
 from .services.backup import ciclo_backup_automatico
 
 
@@ -324,6 +325,7 @@ app.add_middleware(
 Base.metadata.create_all(bind=engine)
 _migrar(engine)
 _sembrar_agregados(engine)
+aplicar_alza_de_segundos()
 
 # --- Candado del local (para despliegues en internet, ej. Railway) ---
 # Si la variable de entorno PIN_LOCAL está definida, TODA la API (salvo

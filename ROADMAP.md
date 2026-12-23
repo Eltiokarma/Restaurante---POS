@@ -728,6 +728,18 @@ Especificación completa entregada junto al rediseño. Orden acordado:
       `backend/app/services/voice.py`. Umbral acordado: >85% integra; 70–85% con
       corrección obligatoria (ya es el diseño); <70% se queda apagada.
 
+## Confirmar sin completar y alza de precios (pedido del dueño, 23/12)
+
+- [x] **El pago se elige una sola vez**: la burbuja "Falta elegir" con "Así nomás:
+      Efectivo / Yape / Mixto / No pagó" repetía la pregunta de la ventana de cancelación.
+      Queda solo "IR AHÍ ↓" (dice qué falta) y el botón de confirmar cambia a "CONFIRMAR SIN
+      COMPLETAR", que pasa a la ventana; la comanda sale con "FALTA ELEGIR". El "×2
+      comandas" lleva 🖨 y hace lo mismo.
+- [x] **Alza de S/ 1 en los segundos**: `services/alza_precios.py` corre una vez al arrancar
+      (marca en `config`). Solo sube montos exactos: menú S/ 11 → 12 (hoy y guardados),
+      segundo suelto o extra S/ 10 → 11; causa y papa a la huancaína sin recargo quedan en
+      + S/ 1. No toca órdenes ni precios que el dueño ya cambió a mano.
+
 ## Equipo con perfiles (pedido del dueño, 29/10)
 
 - [x] Personas con nombre, rol (admin / cajero / mozo) y PIN cifrado, creadas en

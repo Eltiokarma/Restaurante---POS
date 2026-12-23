@@ -6468,47 +6468,33 @@ select:focus-visible {
   box-shadow: 0 -6px 14px rgba(34, 26, 20, 0.08);
 }
 
-.barra-guia {
+/* "IR AHÍ": lo único que avisa qué falta, ancho y en tinta */
+.boton-ir-ahi {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  min-height: 64px;
   margin-bottom: 8px;
-  padding: 10px 14px;
-  border-radius: var(--r-chico);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .barra-guia { transition: background-color 240ms ease, box-shadow 240ms ease, color 240ms ease; }
-}
-
-.barra-guia.guia-falta {
-  background: var(--aji-tenue);
-  box-shadow: inset 0 0 0 2px var(--aji);
-  color: var(--aji-hondo);
-}
-
-.barra-guia.guia-lista {
-  background: var(--culantro-tenue);
-  box-shadow: inset 0 0 0 2px var(--culantro);
-  color: var(--culantro-hondo);
-}
-
-.barra-guia-texto { flex: 1; }
-
-.boton-ir-ahi {
-  min-height: var(--toque-min);
-  padding: 0 18px;
+  padding: 8px 18px;
   border: 0;
-  border-radius: var(--r-chico);
+  border-radius: var(--r);
+  background: var(--tinta);
+  color: var(--papel);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ir-ahi-accion { white-space: nowrap; }
+
+/* Falta algo: el botón de confirmar deja de ser verde */
+.boton-confirmar.confirmar-incompleto:not(:disabled) {
   background: var(--aji);
   color: #3c2a03;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 800;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -6839,26 +6825,6 @@ select:focus-visible {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--tinta-media);
-}
-
-/* Barra guía del mock 4b: kicker en versalitas + IR AHÍ oscuro */
-.barra-guia-texto {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.guia-kicker {
-  font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.8;
-}
-
-.boton-ir-ahi {
-  background: var(--tinta);
-  color: var(--papel);
 }
 
 /* ============================================================
@@ -10038,20 +10004,6 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-.boton-seguir-sin-elegir {
-  min-height: var(--toque-min);
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--r-chico);
-  background: transparent;
-  box-shadow: inset 0 0 0 2px currentColor;
-  color: inherit;
-  font: inherit;
-  font-weight: 800;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
 /* Cocina: lo sin elegir y lo que espera */
 .item-sin-elegir {
   font-style: italic;
@@ -10955,51 +10907,6 @@ select:focus-visible {
   font-size: 1.4rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-}
-
-/* "Así nomás: Efectivo / Yape / Mixto / No pagó" — seguir sin elegir y
-   decir si pagó, en botones cortos con el color de cada caso */
-.sin-elegir-pago {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sin-elegir-rotulo {
-  font-size: 0.85rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--aji-hondo);
-}
-
-.boton-sin-elegir-pago {
-  min-height: 64px;
-  min-width: 96px;
-  padding: 0 18px;
-  border-radius: var(--r);
-  font-size: 1.1rem;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.boton-sin-elegir-pago.pagado {
-  background: var(--culantro);
-  border: 2px solid var(--culantro-hondo);
-  color: #fff;
-}
-
-.boton-sin-elegir-pago.pendiente {
-  background: var(--aji-tenue);
-  border: 2px solid var(--aji);
-  color: var(--aji-hondo);
-}
-
-/* En la ventana, el pago que ya se dijo resalta */
-.pago-elegido {
-  outline: 4px solid var(--aji);
-  outline-offset: 3px;
 }
 
 /* Hoja de empaque: todo el pedido (entrada y segundo de todas las

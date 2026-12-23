@@ -6,6 +6,15 @@
 > → `npm run build` → navegador real → commit en español → PR a main →
 > merge → realinear la rama de sesión con `origin/main`.
 
+## Sesión 9 — Confirmar sin completar y alza de S/ 1 (23/12)
+
+- Terminal: fuera la burbuja amarilla y «Así nomás»; queda «IR AHÍ ↓» con lo que
+  falta. El botón dice «CONFIRMAR SIN COMPLETAR» (ámbar) si falta algo y pasa a la
+  ventana, donde se elige el pago UNA sola vez.
+- Precios: menú S/ 11 → 12 (13 con causa o huancaína), segundo solo S/ 10 → 11, en
+  el menú de hoy y en los guardados (`services/alza_precios.py`, corre una vez).
+  Pendiente: mirar en el local que los seis días y los precios quedaron así.
+
 ## Sesión 8 — Equipo con perfiles (29/10)
 
 Hecho y publicado APAGADO (ver ROADMAP «Equipo con perfiles» y decisión 18).
