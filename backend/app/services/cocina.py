@@ -62,6 +62,8 @@ def _partir_item(orden: Orden, item: OrdenItem, cantidad: int, estado: str) -> N
     orden.items.append(OrdenItem(
         plato_id=item.plato_id,
         nombre_snapshot=item.nombre_snapshot,
+        nombre_corto=item.nombre_corto,
+        detalle=item.detalle,
         precio_snapshot=item.precio_snapshot,
         cantidad=cantidad,
         empaque=item.empaque,

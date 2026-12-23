@@ -29,7 +29,7 @@ from ..services.cocina import recalcular_estado_orden
 from ..services.inventario import consumir_item, devolver_item
 from ..services.orders import (
     EleccionInvalida, EntregaObligadaSeparado, PlatoNoDisponible, _armar_menu,
-    _plato_activo, _tipo_servicio_de,
+    _plato_activo, ajustar_pago_al_total, tipo_servicio_de_orden,
 )
 from ..permisos import Actor, actor_actual, anular_libre, exigir
 from .config import leer_config
@@ -76,14 +76,15 @@ def _recalcular(db: Session, orden: Orden) -> None:
         orden.items.remove(cargo)
         db.delete(cargo)
 
-    platos = [i for i in orden.items if not i.es_cargo]
-    orden.tipo_servicio = _tipo_servicio_de([i.empaque for i in platos] or ["mesa"])
+    orden.tipo_servicio = tipo_servicio_de_orden(orden)
     total = 0.0
     for om in orden.menus:
         total += om.precio_snapshot * om.cantidad
         total -= sum(o["descuento"] for o in om.omitidos()) * om.cantidad
     total += sum(i.precio_snapshot * i.cantidad for i in orden.items)
+    total_antes = orden.total
     orden.total = round(total, 2)
+    ajustar_pago_al_total(orden, total_antes)
     recalcular_estado_orden(orden)
 
 
@@ -236,7 +237,7 @@ def devolver_tiempo(orden_id: int, orden_menu_id: int, payload: DevolverIn,
     empaque = hermanos[0].empaque if hermanos else "mesa"
     if payload.plato_id is None:
         om.pendientes_json = json.dumps(
-            om.pendientes() + [{"tiempo_orden": tiempo.orden, "rotulo": tiempo.rotulo}],
+            om.pendientes() + [{"tiempo_orden": tiempo.orden, "rotulo": tiempo.rotulo, "empaque": empaque}],
             ensure_ascii=False,
         )
         lineas = [_linea(om.cantidad, f"AGREGAR: {tiempo.rotulo.upper()} SIN ELEGIR{_de_quien(om)}")]
@@ -314,10 +315,10 @@ def anular_orden(orden_id: int, payload: AnularIn, db: Session = Depends(get_db)
     orden.estado = "anulada"
     orden.anulada_en = ahora
     orden.motivo_anulacion = payload.motivo
-    pagado = orden.pago_al_pedir == "pagado" or (orden.metodo_pago is not None and not orden.pago_pendiente)
+    pagado = orden.esta_pagada
     renglones = [f"Motivo: {MOTIVOS_ANULACION[payload.motivo]}"]
     if pagado:
-        metodo = NOMBRE_METODO.get(orden.metodo_pago or "efectivo", orden.metodo_pago or "efectivo")
+        metodo = NOMBRE_METODO.get(orden.metodo_pago or orden.metodo_mozo or "efectivo", "efectivo")
         renglones.append(f"YA PAGO ({metodo}): DEVOLVER S/ {orden.total:.2f}")
     else:
         renglones.append("No habia pagado: nada que devolver")

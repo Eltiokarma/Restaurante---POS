@@ -27,7 +27,7 @@ def _firmar(timestamp: str) -> str:
 
 
 def emitir_token(password: str) -> str | None:
-    if not hmac.compare_digest(password, _password()):
+    if not hmac.compare_digest(password.encode(), _password().encode()):
         return None
     ts = str(int(time.time()))
     return f"{ts}.{_firmar(ts)}"
@@ -36,7 +36,7 @@ def emitir_token(password: str) -> str | None:
 def requiere_admin(x_admin_token: str = Header(default="")) -> None:
     try:
         ts, firma = x_admin_token.split(".", 1)
-        valido = hmac.compare_digest(firma, _firmar(ts))
+        valido = hmac.compare_digest(firma.encode(), _firmar(ts).encode())
         vigente = (time.time() - int(ts)) < TOKEN_TTL_SECONDS
     except ValueError:
         # Token ausente o malformado. Una ADMIN_PASSWORD sin configurar
@@ -72,7 +72,7 @@ def leer_token_equipo(token: str) -> int | None:
     try:
         uid, ts, firma = token.split(".")
         vigente = (time.time() - int(ts)) < SESION_EQUIPO_SEG
-        valido = hmac.compare_digest(firma, _firmar_equipo(f"{uid}.{ts}"))
+        valido = hmac.compare_digest(firma.encode(), _firmar_equipo(f"{uid}.{ts}").encode())
         if not (uid.startswith("u") and vigente and valido):
             return None
         return int(uid[1:])

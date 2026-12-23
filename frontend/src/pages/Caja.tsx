@@ -1117,6 +1117,12 @@ export function Caja() {
                 <span className="cifra-chica cifra-vuelto">+{soles(estadoCaja.vueltos_pendientes ?? 0)}</span>
               </div>
             )}
+            {(estadoCaja.cobrado_de_otros_dias ?? 0) > 0 && (
+              <div className="caja-cifra">
+                <span className="cifra-etiqueta">De otros días</span>
+                <span className="cifra-chica cifra-vuelto">+{soles(estadoCaja.cobrado_de_otros_dias ?? 0)}</span>
+              </div>
+            )}
           </div>
           <div className="caja-panel-acciones">
             {!cerrandoCaja && !corrigiendoFondo && (
@@ -1264,6 +1270,12 @@ export function Caja() {
               <div className="caja-cifra">
                 <span className="cifra-etiqueta">Vueltos por dar</span>
                 <span className="cifra-chica cifra-vuelto">+{soles(estadoCaja.vueltos_pendientes ?? 0)}</span>
+              </div>
+            )}
+            {(estadoCaja.cobrado_de_otros_dias ?? 0) > 0 && (
+              <div className="caja-cifra">
+                <span className="cifra-etiqueta">De otros días</span>
+                <span className="cifra-chica cifra-vuelto">+{soles(estadoCaja.cobrado_de_otros_dias ?? 0)}</span>
               </div>
             )}
           </div>

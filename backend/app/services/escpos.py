@@ -150,9 +150,10 @@ def render_orden(
         partes += [CENTRAR, DOBLE_ALTO, NEGRITA_ON, _texto(REIMPRESION), NEGRITA_OFF, TAMANO_NORMAL]
 
     # "OK y pagó" / "OK y no pagó" de la terminal
-    if orden.pago_al_pedir == "pagado":
+    # (o lo que la caja anotó después: al reimprimir manda lo de ahora)
+    if orden.esta_pagada:
         partes += [CENTRAR, DOBLE_ALTO, NEGRITA_ON, _texto("PAGADO"), NEGRITA_OFF, TAMANO_NORMAL]
-    elif orden.pago_al_pedir == "pendiente":
+    elif orden.pago_pendiente or orden.pago_al_pedir == "pendiente":
         partes += [CENTRAR, DOBLE_ALTO, NEGRITA_ON, _texto("** NO PAGO **"), NEGRITA_OFF, TAMANO_NORMAL]
     partes.append(CENTRAR)
     if orden.tipo_servicio == "mixto":
@@ -469,15 +470,18 @@ def render_cierre(datos: dict, local: dict, columnas: int = 42) -> bytes:
 
     por_cobrar = datos.get("por_cobrar") or 0.0
     vueltos = datos.get("vueltos_pendientes") or 0.0
+    de_otros_dias = datos.get("cobrado_de_otros_dias") or 0.0
     esperado = round(
         datos["monto_apertura"] + datos["ventas_efectivo"]
-        - (datos["egresos_total"] or 0.0) - por_cobrar + vueltos, 2
+        - (datos["egresos_total"] or 0.0) - por_cobrar + vueltos + de_otros_dias, 2
     )
     partes.append(_texto("-" * columnas))
     if por_cobrar > 0:
         partes.append(_texto(_fila("Falta pagar (no entro)", f"-{_soles(por_cobrar)}", columnas)))
     if vueltos > 0:
         partes.append(_texto(_fila("Vueltos por dar (de mas)", f"+{_soles(vueltos)}", columnas)))
+    if de_otros_dias:
+        partes.append(_texto(_fila("Cobrado de otros dias", f"+{_soles(de_otros_dias)}", columnas)))
     partes.append(_texto(_fila("Esperado en caja", _soles(esperado), columnas)))
     partes.append(_texto(_fila("Contado", _soles(datos["monto_contado"]), columnas)))
 
@@ -622,7 +626,7 @@ def render_precuenta(
         partes.append(_texto(par[0].ljust((ancho - 2) // 2) + ("  " + par[1] if len(par) > 1 else "")))
 
     cuando = f"{orden.fecha.strftime('%d/%m/%Y')} {orden.hora[:5]}"
-    pagado = orden.pago_al_pedir == "pagado"
+    pagado = orden.esta_pagada
     total = f"TOTAL {'PAGADO ' if pagado else ''}S/ {_soles(orden.total)}"
     # Cómo pagó ("Pagó efectivo / Yape / mixto" de la terminal), junto al
     # total; si no pagó (o no se dijo), "NO PAGADO". Si no entra en el

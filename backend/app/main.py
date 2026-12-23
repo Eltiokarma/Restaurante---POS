@@ -247,6 +247,10 @@ def _migrar(engine_) -> None:
         if columnas_ord and "motivo_anulacion" not in columnas_ord:
             conn.execute(text("ALTER TABLE ordenes ADD COLUMN motivo_anulacion VARCHAR(20)"))
             conn.commit()
+        if columnas_ord and "clave_envio" not in columnas_ord:
+            # Reintento del mismo pedido tras un corte de red: no se duplica
+            conn.execute(text("ALTER TABLE ordenes ADD COLUMN clave_envio VARCHAR(64)"))
+            conn.commit()
         if columnas_tb and "nota" not in columnas_tb:
             conn.execute(text("ALTER TABLE tickets_bebida ADD COLUMN nota TEXT"))
             conn.commit()
@@ -347,7 +351,10 @@ async def _candado_pin(request: Request, call_next):
         and request.url.path not in RUTAS_SIN_PIN
         and not request.url.path.startswith(PREFIJOS_SIN_PIN)
         and request.method != "OPTIONS"
-        and not hmac.compare_digest(request.headers.get("X-Pin-Local", ""), pin)
+        and not hmac.compare_digest(
+            # En bytes: con tildes o ñ, compare_digest de textos revienta
+            request.headers.get("X-Pin-Local", "").encode(), pin.encode()
+        )
     ):
         return JSONResponse(status_code=401, content={"detail": "PIN requerido"})
     return await call_next(request)

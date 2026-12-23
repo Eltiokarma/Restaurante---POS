@@ -68,7 +68,7 @@ export function AnularPedido({ orden, local, onCerrar, onAnulado }: {
             <h2>¿Anular el pedido #{numero}?</h2>
             <p>
               {soles(orden.total)}
-              {orden.pago_al_pedir === 'pagado' && ' · ya pagó: hay que devolverle la plata'}
+              {orden.pagada && ' · ya pagó: hay que devolverle la plata'}
             </p>
             {error && <div className="banner-error">{error}</div>}
             <div className="botones-anular">
