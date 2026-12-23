@@ -751,6 +751,8 @@ Cada falla tiene su prueba en `backend/tests/test_revision_diciembre.py`. Decisi
 - **Cierre**: lo cobrado de otros días entra al esperado en todos lados (panel, papel, corregir
   fondo); lo que se fue sin pagar no se espera en el cajón; el vuelto por dar se ajusta si el
   pedido cambia de precio.
+- **Si se acaba el tiempo sin elegir pago, queda "falta pagar"** (decidido por el dueño): la
+  comanda dice NO PAGO, no entra al efectivo esperado y en Caja se le pone cómo pagó.
 - **Copias de seguridad junto a la base** (en la nube, dentro del volumen): 14 días ahí, 60 en
   la PC del local, y no copia si queda poco disco.
 

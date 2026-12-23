@@ -370,3 +370,22 @@ def test_el_puente_no_reimprime_si_solo_fallo_el_aviso(monkeypatch):
     except KeyboardInterrupt:
         pass
     assert impresos == [b"papel"] and len(avisos) == 2
+
+
+@pytest.mark.parametrize("pago,efectivo,yape", [
+    ({"metodo_pago": "efectivo"}, 12.0, 0.0),
+    ({"metodo_pago": "yape"}, 0.0, 12.0),
+    ({"metodo_pago": "mixto", "monto_yape": 5}, 7.0, 5.0),
+])
+def test_si_vence_el_tiempo_queda_falta_pagar_y_la_caja_lo_cobra(client, fonda, pago, efectivo, yape):
+    """La terminal manda "pendiente" cuando se acaba el tiempo sin elegir."""
+    client.post("/api/caja/abrir", json={"monto_apertura": 0})
+    orden = _pedir(client, _menu(fonda), pago="pendiente")
+    papel = _papeles(client, "orden")[0]
+    assert "** NO PAGO **" in papel and "NO PAGADO" in papel
+    caja = client.get("/api/caja/hoy").json()
+    # Nada en el cajón: lo esperado es efectivo menos lo que falta pagar
+    assert (caja["ventas_efectivo"] - caja["por_cobrar"], caja["por_cobrar"]) == (0.0, 12.0)
+    assert client.patch(f"/api/orders/{orden['id']}/pago", json=pago).status_code == 200
+    caja = client.get("/api/caja/hoy").json()
+    assert (caja["ventas_efectivo"], caja["ventas_yape"], caja["por_cobrar"]) == (efectivo, yape, 0.0)
