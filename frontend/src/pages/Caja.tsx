@@ -1547,7 +1547,7 @@ export function Caja() {
               onClick={() => registrar(2)}
               title="Registrar e imprimir 2 comandas (una para la guía)"
             >
-              ✅ ×2<small>comandas</small>
+              🖨 ×2<small>comandas</small>
             </button>
           </div>
         </section>
