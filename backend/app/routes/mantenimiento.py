@@ -17,8 +17,10 @@ from ..db import get_db
 from ..models import (
     Cancelacion,
     CierreCaja,
+    Config,
     EgresoCaja,
     Insumo,
+    MovimientoCaja,
     MovimientoInsumo,
     Orden,
     OrdenItem,
@@ -62,7 +64,8 @@ def reiniciar_datos(payload: ReinicioIn, db: Session = Depends(get_db)):
     """Borra el movimiento y deja el local listo para su primer día real.
 
     SE BORRA: órdenes (con sus ítems y menús vendidos), cancelaciones,
-    aperturas y cierres de caja, kardex y logs de voz.
+    aperturas y cierres de caja con sus egresos y movimientos, tickets
+    chicos, tandas, kardex y logs de voz.
     SE CONSERVA: platos, menús encadenados, mesas, insumos, recetas y toda
     la configuración — o sea, nada de lo que costó configurar.
     """
@@ -75,11 +78,18 @@ def reiniciar_datos(payload: ReinicioIn, db: Session = Depends(get_db)):
     borrado = resumen_de_datos(db)
 
     # Los ítems y menús vendidos van primero: cuelgan de las órdenes
+    db.execute(delete(TicketBebida))
     db.execute(delete(OrdenItem))
     db.execute(delete(OrdenMenu))
     db.execute(delete(Orden))
     db.execute(delete(Cancelacion))
+    # Los egresos y movimientos cuelgan de una caja por su número, y SQLite
+    # reusa los números: si quedaban, la primera caja real los heredaba
+    db.execute(delete(EgresoCaja))
+    db.execute(delete(MovimientoCaja))
     db.execute(delete(CierreCaja))
+    db.execute(delete(TandaLog))
+    db.execute(delete(Config).where(Config.clave == "imprimir_cierre"))
     db.execute(delete(MovimientoInsumo))
     db.execute(delete(VozLog))
 
@@ -154,6 +164,15 @@ def borrar_un_dia(payload: BorrarDiaIn, db: Session = Depends(get_db)):
             select(func.count()).select_from(TandaLog).where(TandaLog.fecha == fecha)
         ) or 0,
     }
+    # Descuadres, cobranzas y perdidos de esa caja o de esos pedidos. Lo que
+    # el dueño anotó a mano en Finanzas (sin caja ni pedido) se queda
+    ids_cierre = [c.id for c in cierres]
+    db.execute(delete(MovimientoCaja).where(or_(
+        MovimientoCaja.cierre_id.in_(ids_cierre), MovimientoCaja.orden_id.in_(ids),
+    )))
+    db.execute(delete(Config).where(
+        Config.clave == "imprimir_cierre", Config.valor.in_([str(i) for i in ids_cierre]),
+    ))
     db.execute(delete(EgresoCaja).where(EgresoCaja.fecha == fecha))
     db.execute(delete(CierreCaja).where(CierreCaja.fecha == fecha))
     db.execute(delete(Cancelacion).where(Cancelacion.fecha == fecha))

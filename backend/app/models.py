@@ -212,6 +212,19 @@ class Orden(Base):
     # El mozo marcó "pagó" pero la plata la tiene él: queda "falta pagar"
     # hasta que la caja lo levanta. Aquí, cómo dijo que pagaron
     metodo_mozo: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # Clave que manda la pantalla con cada pedido: si la respuesta se perdió
+    # y se reintenta, llega la MISMA clave y no se crea un pedido doble
+    clave_envio: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    @property
+    def esta_pagada(self) -> bool:
+        """¿Ya pagó el cliente? Manda el estado de AHORA, no lo que se
+        marcó al pedir: la caja pudo cobrar (o marcar "falta pagar")
+        después. Si la plata la tiene el mozo, el cliente ya pagó."""
+        if self.pago_pendiente:
+            return self.metodo_mozo is not None
+        return self.metodo_pago is not None or self.pago_al_pedir == "pagado"
+
     created_at: Mapped[datetime] = mapped_column(default=ahora_lima, nullable=False)
 
     items: Mapped[list["OrdenItem"]] = relationship(

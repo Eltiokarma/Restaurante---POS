@@ -740,6 +740,20 @@ Especificación completa entregada junto al rediseño. Orden acordado:
       segundo suelto o extra S/ 10 → 11; causa y papa a la huancaína sin recargo quedan en
       + S/ 1. No toca órdenes ni precios que el dueño ya cambió a mano.
 
+## Revisión general de fallas (pedido del dueño, 23/12)
+
+Cada falla tiene su prueba en `backend/tests/test_revision_diciembre.py`. Decisiones:
+
+- **Reintentar no duplica.** La pantalla manda una `clave_envio` por pedido; si la respuesta
+  se perdió y se reintenta, el servidor devuelve la orden que ya guardó (con lo último que se
+  dijo del pago). La orden se guarda en UN solo paso, con mesa, pago y gaseosas.
+- **El papel dice el pago de ahora** (`Orden.esta_pagada`), no lo que se marcó al pedir.
+- **Cierre**: lo cobrado de otros días entra al esperado en todos lados (panel, papel, corregir
+  fondo); lo que se fue sin pagar no se espera en el cajón; el vuelto por dar se ajusta si el
+  pedido cambia de precio.
+- **Copias de seguridad junto a la base** (en la nube, dentro del volumen): 14 días ahí, 60 en
+  la PC del local, y no copia si queda poco disco.
+
 ## Equipo con perfiles (pedido del dueño, 29/10)
 
 - [x] Personas con nombre, rol (admin / cajero / mozo) y PIN cifrado, creadas en
