@@ -735,6 +735,9 @@ Especificación completa entregada junto al rediseño. Orden acordado:
       Queda solo "IR AHÍ ↓" (dice qué falta) y el botón de confirmar cambia a "CONFIRMAR SIN
       COMPLETAR", que pasa a la ventana; la comanda sale con "FALTA ELEGIR". El "×2
       comandas" lleva 🖨 y hace lo mismo.
+- [x] **Botón de confirmar y guía de uso** (23/12): debajo de "CONFIRMAR PEDIDO" y "CONFIRMAR
+      SIN COMPLETAR" se lee "Sigue: el pago →". Guía con capturas para quien usa el sistema por
+      primera vez en `docs/guia-uso/` (página y `guia-de-uso.pdf` de 15 hojas para imprimir).
 - [x] **Alza de S/ 1 en los segundos**: `services/alza_precios.py` corre una vez al arrancar
       (marca en `config`). Solo sube montos exactos: menú S/ 11 → 12 (hoy y guardados),
       segundo suelto o extra S/ 10 → 11; causa y papa a la huancaína sin recargo quedan en
