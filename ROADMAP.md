@@ -742,7 +742,7 @@ Especificación completa entregada junto al rediseño. Orden acordado:
       Apagado: con el equipo encendido el PIN se pone una vez por turno (sesión de 14 h) y con el
       equipo apagado no se pide nada. El cajón, las autorizaciones y el admin siguen con clave.
 - [x] **Guía de uso** para quien usa el sistema por primera vez, en `docs/guia-uso/`: página con
-      capturas y `guia-de-uso.pdf` de 16 hojas para imprimir (Terminal, Caja y «Qué hago si…»).
+      capturas y `guia-de-uso.pdf` de 18 hojas para imprimir (Caja, Terminal y «Qué hago si…»).
 - [x] **Alza de S/ 1 en los segundos**: `services/alza_precios.py` corre una vez al arrancar
       (marca en `config`). Solo sube montos exactos: menú S/ 11 → 12 (hoy y guardados),
       segundo suelto o extra S/ 10 → 11; causa y papa a la huancaína sin recargo quedan en
