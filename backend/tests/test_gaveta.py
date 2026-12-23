@@ -101,3 +101,13 @@ def test_desbloquear_terminal_con_el_pin_del_cajon(client, admin_headers):
     assert client.post("/api/config/desbloquear", json={"pin": "1111"}).status_code == 403
     assert client.post("/api/config/desbloquear", json={"pin": ""}).status_code == 403
     assert client.post("/api/config/desbloquear", json={"pin": "4321"}).json() == {"ok": True}
+
+
+def test_bloqueo_de_pantalla_apagado_por_defecto(client, admin_headers):
+    """Pedido del dueño (23/12): la clave ya no se pide a cada rato. El
+    interruptor queda en Admin por si algún día hace falta."""
+    assert client.get("/api/config").json()["bloqueo_pantalla"] is False
+    client.put("/api/config", json={"bloqueo_pantalla": True}, headers=admin_headers)
+    assert client.get("/api/config").json()["bloqueo_pantalla"] is True
+    client.put("/api/config", json={"bloqueo_pantalla": False}, headers=admin_headers)
+    assert client.get("/api/config").json()["bloqueo_pantalla"] is False

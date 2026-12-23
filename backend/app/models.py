@@ -701,4 +701,8 @@ CONFIG_DEFAULTS: dict[str, str] = {
     # Equipo con perfiles (admin / cajero / mozo): cada uno entra con su
     # PIN y el rol limita lo delicado. Apagado = todo como antes
     "equipo_activo": "0",
+    # Si está en 1, terminal y caja se bloquean al apagarse la pantalla o
+    # sin uso y vuelven a pedir el PIN. Apagado (pedido del dueño, 23/12):
+    # el PIN se pone una vez al entrar y no se vuelve a pedir
+    "bloqueo_pantalla": "0",
 }

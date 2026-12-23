@@ -33,6 +33,7 @@ class ConfigIn(BaseModel):
     cocina_tandas: bool | None = None  # tablero de tandas en /cocina
     cocina_tanda_max_tickets: int | None = None  # tope de tickets por tanda (0 = sin tope)
     equipo_activo: bool | None = None  # perfiles del equipo (admin / cajero / mozo)
+    bloqueo_pantalla: bool | None = None  # volver a pedir el PIN al apagarse o sin uso
 
 
 def pin_gaveta(db: Session) -> str:
@@ -78,6 +79,7 @@ def leer_config(db: Session) -> dict:
         "cocina_tandas": valores["cocina_tandas"] in ("1", "true", "True"),
         "cocina_tanda_max_tickets": max(0, int(valores["cocina_tanda_max_tickets"] or 0)),
         "equipo_activo": valores["equipo_activo"] in ("1", "true", "True"),
+        "bloqueo_pantalla": valores["bloqueo_pantalla"] in ("1", "true", "True"),
     }
 
 
@@ -94,8 +96,8 @@ class PinIn(BaseModel):
 
 @router.post("/desbloquear")
 def desbloquear_terminal(payload: PinIn, db: Session = Depends(get_db)):
-    """La terminal de pedidos se bloquea al apagarse la pantalla o tras un
-    minuto sin tocarla, y se desbloquea con el PIN del cajón (pedido del
+    """Con `bloqueo_pantalla` encendido, la terminal se bloquea al apagarse la
+    pantalla o tras un minuto sin tocarla, y se desbloquea con el PIN del cajón (pedido del
     dueño). Solo responde si coincide: el PIN nunca sale del backend."""
     pin = pin_gaveta(db)
     if pin and not hmac.compare_digest(payload.pin.strip().encode(), pin.encode()):
@@ -107,7 +109,7 @@ def desbloquear_terminal(payload: PinIn, db: Session = Depends(get_db)):
 def actualizar(payload: ConfigIn, db: Session = Depends(get_db)):
     for clave, valor in payload.model_dump(exclude_none=True).items():
         if clave in ("voz_habilitada", "exigir_caja_abierta", "terminal_solo_menus", "cocina_tandas",
-                     "equipo_activo"):
+                     "equipo_activo", "bloqueo_pantalla"):
             valor = "1" if valor else "0"
         elif clave == "empaques_ofrecidos":
             valor = ",".join(e for e in valor if e in ("mesa", "taper", "bolsa", "lonchera"))
