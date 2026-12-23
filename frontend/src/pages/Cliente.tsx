@@ -356,7 +356,8 @@ export function Cliente() {
   }
 
   // pago: "Pagó efectivo / Yape / mixto" / "OK y no pagó"; si la ventana
-  // vence sola, no se dice
+  // vence sola, "falta pagar" (pedido del dueño): nadie vio la plata, y
+  // antes la caja la contaba como efectivo. Se cobra desde Caja
   const confirmarDefinitivo = async (pago?: PagoTerminal) => {
     if (guardandoRef.current) return
     guardandoRef.current = true
@@ -562,7 +563,7 @@ export function Cliente() {
         {copias > 1 && <p className="aviso-dos-comandas">🖨 Saldrán {copias} comandas</p>}
         <CountdownCancel
           duracionSeg={config?.ventana_cancelacion_seg ?? 30}
-          onTerminado={() => confirmarDefinitivo()}
+          onTerminado={() => confirmarDefinitivo('pendiente')}
         />
         <div className="resumen-breve">
           {carrito.menus.map((m, idx) => (

@@ -59,6 +59,9 @@ def imprimir(ip: str, puerto: int, datos: bytes) -> None:
 
 def ciclo(url_base: str, pin: str) -> None:
     aviso_sin_ip = False
+    # Ya salieron en papel pero el POS no se enteró (se cortó internet justo
+    # ahí): solo se vuelve a avisar, no se imprimen otra vez
+    por_confirmar: dict[str, bytes] = {}
     print(f"🖨  Puente de impresión conectado a {url_base}")
     print("    (deja esta ventana abierta; Ctrl+C para salir)")
     while True:
@@ -98,8 +101,12 @@ def ciclo(url_base: str, pin: str) -> None:
                 print(f"⚠ Trabajo de tipo desconocido '{trabajo.get('tipo')}': actualiza el puente")
                 continue
             datos = base64.b64decode(trabajo["datos_b64"])
+            # Mismo contenido: una REIMPRESIÓN pedida después trae otro papel
+            ya_salio = por_confirmar.get(ruta_ok) == datos
             try:
-                imprimir(ip, puerto, datos)
+                if not ya_salio:
+                    imprimir(ip, puerto, datos)
+                    por_confirmar[ruta_ok] = datos
             except Exception as e:
                 print(f"✖ No se pudo imprimir #{trabajo['numero']}: {e}")
                 print(f"  Revisa que la impresora esté prendida y su IP sea {ip}:{puerto}.")
@@ -107,8 +114,9 @@ def ciclo(url_base: str, pin: str) -> None:
             # Confirmar: hasta que esto llegue, el trabajo sigue en cola
             try:
                 api(url_base, pin, ruta_ok, "POST")
+                por_confirmar.pop(ruta_ok, None)
             except Exception:
-                pass  # si no se pudo confirmar, el próximo ciclo lo reintenta
+                continue  # el próximo ciclo vuelve a avisar, sin reimprimir
             print(f"✔ Ticket #{trabajo['numero']} impreso")
 
         time.sleep(INTERVALO_SEG)

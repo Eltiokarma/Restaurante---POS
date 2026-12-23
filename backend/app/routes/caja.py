@@ -45,6 +45,15 @@ def _ventas_de_hoy(db: Session, desde_id: int | None = None) -> dict:
         o for o in db.scalars(select(Orden).where(Orden.fecha == hoy_lima())).all()
         if o.estado != "anulada" and (desde_id is None or o.id > desde_id)
     ]
+    # Se fue sin pagar y se dio por perdido: es venta (Finanzas anota la
+    # pérdida aparte), pero esa plata no está en el cajón
+    from .orders import ordenes_incobrables
+
+    perdidas = ordenes_incobrables(db)
+
+    def sin_entrar(o: Orden) -> bool:
+        return o.pago_pendiente or (o.metodo_pago is None and o.id in perdidas)
+
     efectivo = sum(o.total for o in ordenes if o.metodo_pago in (None, "efectivo"))
     tarjeta = sum(o.total for o in ordenes if o.metodo_pago == "tarjeta")
     yape = sum(o.total for o in ordenes if o.metodo_pago == "yape")
@@ -59,11 +68,11 @@ def _ventas_de_hoy(db: Session, desde_id: int | None = None) -> dict:
         "ventas_tarjeta": round(tarjeta, 2),
         "ventas_yape": round(yape, 2),
         "sin_registrar": sum(
-            1 for o in ordenes if o.metodo_pago is None and not o.pago_pendiente
+            1 for o in ordenes if o.metodo_pago is None and not sin_entrar(o)
         ),
         "mixto_sin_desglose": sum(1 for o in mixtos if o.pago_yape is None),
         # Tickets marcados "falta pagar": esa plata NO entró todavía
-        "por_cobrar": round(sum(o.total for o in ordenes if o.pago_pendiente), 2),
+        "por_cobrar": round(sum(o.total for o in ordenes if sin_entrar(o)), 2),
         # Vueltos por dar: esa plata está DE MÁS en el cajón
         "vueltos_pendientes": round(
             sum(o.vuelto_pendiente or 0.0 for o in ordenes), 2
@@ -72,11 +81,14 @@ def _ventas_de_hoy(db: Session, desde_id: int | None = None) -> dict:
 
 
 def _a_dict(
-    registro: CierreCaja | None, ventas: dict, turno: int = 1, egresos: float = 0.0
+    registro: CierreCaja | None, ventas: dict, turno: int = 1, egresos: float = 0.0,
+    cobrado_de_otros_dias: float = 0.0,
 ) -> dict:
     base = {
         "abierta": False, "cerrada": False, "ventas_despues_del_cierre": False,
-        "egresos": 0.0, **ventas,
+        "egresos": 0.0,
+        # Efectivo que entró hoy por ventas de otros días (parte del esperado)
+        "cobrado_de_otros_dias": cobrado_de_otros_dias, **ventas,
     }
     if registro is None:
         return base
@@ -228,7 +240,8 @@ def estado_de_hoy(db: Session = Depends(get_db)):
     registro, turno = _turno_actual(db)
     desde_id = registro.desde_orden_id if registro is not None else None
     egresos = _total_egresos(_egresos_de(db, registro))
-    return _a_dict(registro, _ventas_de_hoy(db, desde_id), turno, egresos)
+    return _a_dict(registro, _ventas_de_hoy(db, desde_id), turno, egresos,
+                   _neto_movimientos(_movimientos_de(db, registro)))
 
 
 @router.post("/abrir", status_code=201)
@@ -296,7 +309,7 @@ def cerrar(payload: CierreIn, db: Session = Depends(get_db), actor: Actor = Depe
     _registrar_descuadre(db, registro)
     db.commit()
     _encolar_resumen_de_cierre(db, registro)
-    return _a_dict(registro, ventas, turno, egresos)
+    return _a_dict(registro, ventas, turno, egresos, movimientos)
 
 
 def _encolar_resumen_de_cierre(db: Session, registro: CierreCaja) -> None:
@@ -537,9 +550,11 @@ def reabrir(db: Session = Depends(get_db), actor: Actor = Depends(actor_actual))
     registro.por_cobrar = None
     registro.vueltos_pendientes = None
     registro.diferencia = None
+    _registrar_descuadre(db, registro)  # sin diferencia: borra el anotado
     db.commit()
     egresos = _total_egresos(_egresos_de(db, registro))
-    return _a_dict(registro, _ventas_de_hoy(db, registro.desde_orden_id), turno, egresos)
+    return _a_dict(registro, _ventas_de_hoy(db, registro.desde_orden_id), turno, egresos,
+                   _neto_movimientos(_movimientos_de(db, registro)))
 
 
 @router.put("/apertura")
@@ -558,12 +573,15 @@ def corregir_fondo(payload: FondoIn, db: Session = Depends(get_db),
         esperado_efectivo = round(
             registro.monto_apertura + (registro.ventas_efectivo or 0.0)
             - (registro.egresos or 0.0)
-            - (registro.por_cobrar or 0.0) + (registro.vueltos_pendientes or 0.0), 2
+            - (registro.por_cobrar or 0.0) + (registro.vueltos_pendientes or 0.0)
+            + _neto_movimientos(_movimientos_de(db, registro)), 2
         )
         registro.diferencia = round(registro.monto_contado - esperado_efectivo, 2)
+        _registrar_descuadre(db, registro)
     db.commit()
     egresos = _total_egresos(_egresos_de(db, registro))
-    return _a_dict(registro, _ventas_de_hoy(db, registro.desde_orden_id), turno, egresos)
+    return _a_dict(registro, _ventas_de_hoy(db, registro.desde_orden_id), turno, egresos,
+                   _neto_movimientos(_movimientos_de(db, registro)))
 
 
 @router.get("/historial", dependencies=[Depends(requiere_admin)])
@@ -600,6 +618,7 @@ def historial(db: Session = Depends(get_db)):
             "sin_registrar": 0,
             "por_cobrar": r.por_cobrar or 0.0,
             "vueltos_pendientes": r.vueltos_pendientes or 0.0,
-        }, turno_de.get(r.id, 1), round(egresos_por_cierre.get(r.id, 0.0) or 0.0, 2))
+        }, turno_de.get(r.id, 1), round(egresos_por_cierre.get(r.id, 0.0) or 0.0, 2),
+            _neto_movimientos(_movimientos_de(db, r)))
         for r in registros
     ]}

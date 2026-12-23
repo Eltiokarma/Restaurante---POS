@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 import json
+import threading
 from typing import Literal
 from datetime import date, datetime, time
 
@@ -16,7 +17,9 @@ from ..services.orders import (
     EleccionInvalida,
     EntregaObligadaSeparado,
     PlatoNoDisponible,
+    ajustar_pago_al_total,
     crear_orden,
+    tipo_servicio_de_orden,
 )
 from ..permisos import Actor, actor_actual, anular_libre, exigir
 
@@ -116,6 +119,8 @@ class OrdenIn(BaseModel):
     # Con "pagado": cómo pagó ("Pagó efectivo / Yape / mixto"). El monto de
     # cada parte de un mixto NO se pide aquí: lo desglosa la caja después
     metodo_pago: Literal["efectivo", "yape", "mixto"] | None = None
+    # La misma en cada reintento del mismo pedido (ver Orden.clave_envio)
+    clave_envio: str | None = Field(default=None, min_length=8, max_length=64)
 
 
 class EstadoIn(BaseModel):
@@ -216,6 +221,7 @@ def _orden_a_dict(
         "pago_yape": orden.pago_yape,
         "pago_pendiente": orden.pago_pendiente,
         "pago_al_pedir": orden.pago_al_pedir,
+        "pagada": orden.esta_pagada,
         "vuelto_pendiente": orden.vuelto_pendiente,
         "entrega": orden.entrega,
         "copias": orden.copias,
@@ -294,6 +300,23 @@ def _orden_menu_a_dict(orden: Orden, om, categorias: dict[int, str] | None = Non
     }
 
 
+def _poner_pago_al_pedir(orden: Orden, payload: OrdenIn, actor: Actor) -> None:
+    """Lo que se marcó en la terminal: "pagó efectivo/Yape/mixto", "no pagó"
+    o nada."""
+    orden.pago_al_pedir = payload.pago
+    orden.pago_pendiente = False
+    orden.metodo_pago = orden.metodo_mozo = orden.pago_yape = orden.vuelto_pendiente = None
+    if payload.pago == "pendiente":
+        orden.pago_pendiente = True
+    elif payload.pago == "pagado" and actor.equipo_activo and actor.rol == "mozo":
+        # El mozo no cobra (pedido del dueño): la plata la tiene él y la
+        # caja la levanta. Hasta entonces es "falta pagar" con lo que dijo
+        orden.pago_pendiente = True
+        orden.metodo_mozo = payload.metodo_pago or "efectivo"
+    elif payload.pago == "pagado" and payload.metodo_pago:
+        orden.metodo_pago = payload.metodo_pago
+
+
 @router.post("", status_code=201)
 def crear(payload: OrdenIn, db: Session = Depends(get_db), actor: Actor = Depends(actor_actual)):
     """Guarda la orden YA CONFIRMADA (después de la ventana de cancelación).
@@ -332,12 +355,42 @@ def crear(payload: OrdenIn, db: Session = Depends(get_db), actor: Actor = Depend
                 status_code=409,
                 detail="La caja aún no se abre. Registra el fondo inicial en la pantalla de Caja.",
             )
+
+    def completar(orden: Orden, repetida: bool) -> None:
+        if repetida:
+            # Reintento: el pedido ya está. Solo vale lo último que se dijo
+            # del pago y la mesa; lo demás (gaseosas, kardex, comanda) ya se hizo
+            if payload.pago is not None:
+                _poner_pago_al_pedir(orden, payload, actor)
+            if payload.mesa_ids:
+                orden.mesa_ids = json.dumps(payload.mesa_ids)
+            return
+        orden.copias = payload.copias
+        _poner_pago_al_pedir(orden, payload, actor)
+        if actor.usuario is not None:
+            orden.tomado_por_id = actor.usuario.id
+            orden.tomado_por = actor.usuario.nombre
+        # Gaseosas pedidas con el pedido: van en la misma comanda (en OTROS),
+        # sin ticket chico aparte (ese es para las que se suman después)
+        if payload.bebidas:
+            _sumar_bebidas(db, orden, payload.bebidas)
+        # Mesas asignadas al crear (la caja las manda al sentar al grupo)
+        if payload.mesa_ids:
+            orden.mesa_ids = json.dumps(payload.mesa_ids)
+        # En modo "terminal" la propia pantalla del cliente imprime el ticket;
+        # en "estacion" la orden queda en cola para /ticketera y en "puente"
+        # para el puente de impresión del local (ESC/POS directo).
+        if config["modo_impresion"] == "terminal":
+            orden.impreso = True
+
     try:
         orden = crear_orden(
             db, [i.model_dump() for i in payload.items],
             payload.duracion_seg, payload.origen,
             menus=[m.model_dump() for m in payload.menus],
             entrega=payload.entrega,
+            clave_envio=payload.clave_envio,
+            completar=completar,
         )
     except PlatoNoDisponible as e:
         raise HTTPException(status_code=409, detail=f"'{e.nombre}' ya no está disponible")
@@ -353,35 +406,6 @@ def crear(payload: OrdenIn, db: Session = Depends(get_db), actor: Actor = Depend
         raise HTTPException(status_code=422, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
-
-    orden.copias = payload.copias
-    orden.pago_al_pedir = payload.pago
-    if actor.usuario is not None:
-        orden.tomado_por_id = actor.usuario.id
-        orden.tomado_por = actor.usuario.nombre
-    if payload.pago == "pendiente":
-        orden.pago_pendiente = True
-    elif payload.pago == "pagado" and actor.equipo_activo and actor.rol == "mozo":
-        # El mozo no cobra (pedido del dueño): la plata la tiene él y la
-        # caja la levanta. Hasta entonces es "falta pagar" con lo que dijo
-        orden.pago_pendiente = True
-        orden.metodo_mozo = payload.metodo_pago or "efectivo"
-    elif payload.pago == "pagado" and payload.metodo_pago:
-        orden.metodo_pago = payload.metodo_pago
-    # Gaseosas pedidas con el pedido: van en la misma comanda (en OTROS),
-    # sin ticket chico aparte (ese es para las que se suman después)
-    if payload.bebidas:
-        _sumar_bebidas(db, orden, payload.bebidas)
-    # Mesas asignadas al crear (la caja las manda al sentar al grupo)
-    if payload.mesa_ids:
-        orden.mesa_ids = json.dumps(payload.mesa_ids)
-
-    # En modo "terminal" la propia pantalla del cliente imprime el ticket;
-    # en "estacion" la orden queda en cola para /ticketera y en "puente"
-    # para el puente de impresión del local (ESC/POS directo).
-    if config["modo_impresion"] == "terminal":
-        orden.impreso = True
-    db.commit()
 
     return {
         "orden": _orden_a_dict(orden, _mapa_mesas(db), _mapa_categorias(db)),
@@ -773,7 +797,9 @@ def _sumar_bebidas(db: Session, orden: Orden, pedidos: list[BebidaPedida]) -> tu
             if insumo is not None:
                 consumir_directo(db, insumo, pedido.cantidad, referencia, orden.id)
     total_bebidas = round(total_bebidas, 2)
+    total_antes = orden.total
     orden.total = round(orden.total + total_bebidas, 2)
+    ajustar_pago_al_total(orden, total_antes)
     return detalle, total_bebidas
 
 
@@ -934,12 +960,15 @@ def elegir_pendiente(
     if plato is None or not plato.activo_hoy:
         raise HTTPException(status_code=409, detail=f"'{plato.nombre if plato else 'El plato'}' ya no está disponible")
 
-    # Empaque: el que ya llevan los otros platos de esa persona
+    # Empaque: el que pidió para ese plato; en pedidos viejos (no quedaba
+    # anotado), el que ya llevan los otros platos de esa persona
     hermanos = [i for i in orden.items if i.orden_menu_id == om.id and not i.es_agregado]
-    empaque = hermanos[0].empaque if hermanos else "mesa"
+    pedido = next(p for p in pendientes if p["tiempo_orden"] == payload.tiempo_orden)
+    empaque = pedido.get("empaque") or (hermanos[0].empaque if hermanos else "mesa")
     item = OrdenItem(
         plato_id=plato.id,
         nombre_snapshot=plato.nombre,
+        nombre_corto=plato.nombre_corto,
         precio_snapshot=alternativa.recargo,
         cantidad=om.cantidad,
         empaque=empaque,
@@ -963,13 +992,16 @@ def elegir_pendiente(
         else:
             cargo.cantidad += om.cantidad
         total += precio_taper * om.cantidad
+    total_antes = orden.total
     orden.total = round(total, 2)
+    ajustar_pago_al_total(orden, total_antes)
     # Un plato al momento no sale "todo junto": esa persona pasa a por tiempos
     if plato.sale_al_momento and (om.entrega or orden.entrega) == "junto":
         om.entrega = "separado"
     om.pendientes_json = json.dumps(
         [p for p in pendientes if p["tiempo_orden"] != payload.tiempo_orden], ensure_ascii=False,
     )
+    orden.tipo_servicio = tipo_servicio_de_orden(orden)
     db.flush()
     consumir_item(db, orden, item)
     recalcular_estado_orden(orden)
@@ -1042,6 +1074,8 @@ def registrar_pago(orden_id: int, payload: PagoIn, db: Session = Depends(get_db)
     _levantar_del_mozo(actor, db, orden, payload.metodo_pago)
     orden.metodo_pago = payload.metodo_pago
     orden.pago_yape = pago_yape
+    if payload.metodo_pago in ("yape", "tarjeta"):
+        orden.vuelto_pendiente = None  # sin billete no hay vuelto que dar
     # Pagó: la marca de "falta pagar" se levanta sola
     orden.pago_pendiente = False
     db.commit()
@@ -1083,6 +1117,7 @@ def marcar_pago_pendiente(orden_id: int, payload: PagoPendienteIn, db: Session =
         # Aún no se sabe cómo pagará: el método se registra al cobrar
         orden.metodo_pago = None
         orden.pago_yape = None
+        orden.vuelto_pendiente = None
     db.commit()
     return {"id": orden.id, "pago_pendiente": orden.pago_pendiente}
 
@@ -1132,6 +1167,16 @@ def registrar_vuelto(orden_id: int, payload: VueltoIn, db: Session = Depends(get
 # después se perdía de vista.
 
 
+def ordenes_incobrables(db: Session) -> set[int]:
+    """Órdenes dadas por perdidas ("se fue sin pagar"): esa plata no entró
+    ni va a entrar."""
+    from ..models import MovimientoCaja
+
+    return set(db.scalars(select(MovimientoCaja.orden_id).where(
+        MovimientoCaja.categoria == "incobrable", MovimientoCaja.orden_id.is_not(None),
+    )).all())
+
+
 def _dias_desde(fecha: date) -> int:
     return (hoy_lima() - fecha).days
 
@@ -1162,10 +1207,12 @@ def pagos_por_cobrar(db: Session = Depends(get_db)):
         }
 
     pendientes = [fila(o) for o in ordenes if o.pago_pendiente]
+    perdidas = ordenes_incobrables(db)
     hoy = hoy_lima()
     sin_metodo = [
         fila(o) for o in ordenes
         if not o.pago_pendiente and o.metodo_pago is None and o.fecha < hoy
+        and o.id not in perdidas
     ]
     return {
         "pendientes": pendientes,
@@ -1173,6 +1220,10 @@ def pagos_por_cobrar(db: Session = Depends(get_db)):
         "sin_metodo": sin_metodo,
         "total_sin_metodo": round(sum(f["total"] for f in sin_metodo), 2),
     }
+
+
+# Dos toques seguidos no pueden anotar dos veces la misma cobranza
+_lock_cobro = threading.Lock()
 
 
 @router.post("/{orden_id}/cobrar")
@@ -1186,6 +1237,11 @@ def cobrar_pendiente(orden_id: int, payload: PagoIn, db: Session = Depends(get_d
     En Finanzas la cobranza NO suma como ingreso nuevo (sería contar la
     misma venta dos veces)."""
     exigir(actor, "caja", db)
+    with _lock_cobro:
+        return _cobrar(orden_id, payload, db, actor)
+
+
+def _cobrar(orden_id: int, payload: PagoIn, db: Session, actor: Actor) -> dict:
     from ..models import MovimientoCaja
     from .caja import _turno_actual
 
@@ -1197,10 +1253,17 @@ def cobrar_pendiente(orden_id: int, payload: PagoIn, db: Session = Depends(get_d
     if orden.estado == "anulada":
         raise HTTPException(status_code=409, detail="Una orden anulada no se cobra")
 
+    if not orden.pago_pendiente and db.scalar(select(MovimientoCaja.id).where(
+        MovimientoCaja.orden_id == orden.id, MovimientoCaja.categoria == "cobranza",
+    )) is not None:
+        # Doble toque, o dos pantallas a la vez: esa plata ya entró
+        return {"id": orden.id, "metodo_pago": orden.metodo_pago, "cobranza_registrada": True}
+
     _levantar_del_mozo(actor, db, orden, payload.metodo_pago)
     orden.metodo_pago = payload.metodo_pago
     orden.pago_yape = None
     orden.pago_pendiente = False
+    orden.vuelto_pendiente = None
 
     ahora = ahora_lima()
     movimiento = None
@@ -1268,6 +1331,7 @@ def dar_por_perdido(orden_id: int, db: Session = Depends(get_db),
             afecta_caja=False,
             orden_id=orden.id,
         ))
+    orden.pago_al_pedir = "pendiente"  # nunca pagó: al reimprimir no dice PAGADO
     orden.pago_pendiente = False
     db.commit()
     return {"id": orden.id, "incobrable": True, "monto": round(orden.total, 2)}

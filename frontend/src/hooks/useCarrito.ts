@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { subtotalMenu } from '../api'
+import { olvidarEnvioPendiente, subtotalMenu } from '../api'
 import type { AgregadoHoy, Bebida, Empaque, Entrega, ItemCarrito, MenuCarrito, MenuHoy, Plato, VarianteMenu } from '../api'
 import type { SugerenciaMenu } from '../menuSugerido'
 
@@ -515,6 +515,7 @@ export function useCarrito() {
   }, [])
 
   const vaciar = useCallback(() => {
+    olvidarEnvioPendiente() // lo que venga después es otro pedido
     setItems([])
     setMenus([])
     setBebidas([])

@@ -11,6 +11,8 @@ ya está en el menú.
 """
 import json
 import threading
+from collections.abc import Callable
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -91,6 +93,8 @@ def crear_orden(
     origen: str = "tactil",
     menus: list[dict] | None = None,
     entrega: str = "junto",
+    clave_envio: str | None = None,
+    completar: Callable[[Orden, bool], None] | None = None,
 ) -> Orden:
     """Crea una orden confirmada (tras la ventana de cancelación).
 
@@ -104,9 +108,59 @@ def crear_orden(
 
     El tipo de servicio de la orden se deriva de los empaques: todo
     "mesa" = sala; nada "mesa" = llevar; mezcla = mixto.
+
+    ``completar(orden, repetida)`` pone lo demás (pago, mesas, gaseosas)
+    ANTES del único guardado: la impresora nunca ve un pedido a medias.
+    ``repetida`` = ya existía una orden con esa ``clave_envio`` (la pantalla
+    reintentó tras un corte de red) y se devuelve esa misma.
     """
     with _lock_creacion:
-        return _crear_orden(db, items, duracion_seg, origen, menus or [], entrega)
+        try:
+            orden = _orden_repetida(db, clave_envio)
+            repetida = orden is not None
+            if orden is None:
+                orden = _crear_orden(db, items, duracion_seg, origen, menus or [], entrega)
+                orden.clave_envio = clave_envio
+            if completar is not None:
+                completar(orden, repetida)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        db.refresh(orden)
+        return orden
+
+
+def _orden_repetida(db: Session, clave_envio: str | None) -> Orden | None:
+    if not clave_envio:
+        return None
+    # Desde ayer: el reintento puede caer pasada la medianoche. Una anulada
+    # no cuenta: si la anularon y lo mandan otra vez, es un pedido nuevo
+    return db.scalar(select(Orden).where(
+        Orden.fecha >= ahora_lima().date() - timedelta(days=1),
+        Orden.clave_envio == clave_envio, Orden.estado != "anulada",
+    ))
+
+
+def tipo_servicio_de_orden(orden: Orden) -> str:
+    """Con el empaque de todos los platos, también los que aún no se eligen."""
+    empaques = [i.empaque for i in orden.items if not i.es_cargo]
+    empaques += [p["empaque"] for om in orden.menus for p in om.pendientes() if p.get("empaque")]
+    return _tipo_servicio_de(empaques or ["mesa"])
+
+
+def ajustar_pago_al_total(orden: Orden, total_antes: float) -> None:
+    """El pedido cambió de precio después de anotar el pago.
+
+    - Vuelto por dar: el billete es el mismo, así que lo que el pedido
+      subió se descuenta del vuelto (y lo que bajó se le suma).
+    - Mixto: si el Yape anotado ya no cabe en el total, queda "sin
+      desglosar" y la caja avisa; si no, el efectivo salía en negativo."""
+    if orden.vuelto_pendiente is not None:
+        vuelto = round(orden.vuelto_pendiente - (orden.total - total_antes), 2)
+        orden.vuelto_pendiente = vuelto if vuelto > 0 else None
+    if orden.pago_yape is not None and orden.pago_yape >= round(orden.total, 2):
+        orden.pago_yape = None
 
 
 def _tipo_servicio_de(empaques: list[str]) -> str:
@@ -222,7 +276,11 @@ def _armar_menu(db: Session, orden: Orden, pedido: dict, entrega: str) -> float:
                 raise PlatoNoDisponible(f"{plantilla.nombre} — {tiempo.rotulo}")
             # La persona aún no decide: el ticket sale igual y lo dice
             # ("SEGUNDO: SIN ELEGIR"); el precio del menú no cambia
-            pendientes.append({"tiempo_orden": tiempo.orden, "rotulo": tiempo.rotulo})
+            pendientes.append({
+                "tiempo_orden": tiempo.orden, "rotulo": tiempo.rotulo,
+                # En qué lo quiere, para cuando elija
+                "empaque": empaques_por_tiempo.get(tiempo.orden, empaque),
+            })
             continue
         if eleccion not in alternativas:
             if eleccion in todas:
@@ -386,7 +444,7 @@ def _crear_orden(
 
     # El tipo de servicio se deriva de los empaques de TODOS los platos
     # (los del menú heredan el empaque del menú)
-    orden.tipo_servicio = _tipo_servicio_de([i.empaque for i in orden.items] or ["mesa"])
+    orden.tipo_servicio = tipo_servicio_de_orden(orden)
 
     # Cargo por táper ("táper cuesta un sol más"): una línea de cobro por
     # las porciones que salen en táper. Nace "entregado" y es_cargo=True:
@@ -417,7 +475,4 @@ def _crear_orden(
     from .inventario import consumir_por_orden
 
     consumir_por_orden(db, orden)
-
-    db.commit()
-    db.refresh(orden)
-    return orden
+    return orden  # sin guardar todavía: el commit único es de crear_orden

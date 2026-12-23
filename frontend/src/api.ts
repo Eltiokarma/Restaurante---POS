@@ -253,6 +253,8 @@ export interface OrdenOut {
   pago_pendiente?: boolean
   // "OK y pagó" / "OK y no pagó" al crear el pedido en la terminal
   pago_al_pedir?: 'pagado' | 'pendiente' | null
+  // Cómo está AHORA (la caja pudo cobrar o marcar "falta pagar" después)
+  pagada?: boolean
   // "Falta vuelto": pagó de más; monto que se le debe (null = nada)
   vuelto_pendiente?: number | null
   entrega: Entrega
@@ -364,6 +366,8 @@ export interface CajaEstado {
   // (plata de más en el cajón); vivos con caja abierta, snapshot al cierre
   por_cobrar?: number
   vueltos_pendientes?: number
+  // Efectivo que entró hoy por ventas de otros días
+  cobrado_de_otros_dias?: number
   fecha?: string
   hora_apertura?: string
   monto_apertura?: number
@@ -983,6 +987,49 @@ export class ApiError extends Error {
   }
 }
 
+// ---- Reintentar un pedido sin duplicarlo ----
+// Si el pedido llegó al servidor pero la respuesta se perdió (se cortó el
+// wifi), el segundo toque manda la MISMA clave y el servidor devuelve la
+// orden que ya guardó. La clave cambia con el contenido del pedido, al
+// guardarse bien o al vaciar el carrito.
+let envioPendiente: { huella: string; clave: string } | null = null
+
+function claveDeEnvio(huella: string): string {
+  if (envioPendiente?.huella !== huella) {
+    // Sin crypto.randomUUID: no existe en http:// (la red del local)
+    const azar = () => Math.random().toString(36).slice(2, 12)
+    envioPendiente = { huella, clave: `${Date.now().toString(36)}-${azar()}-${azar()}` }
+  }
+  return envioPendiente.clave
+}
+
+export function olvidarEnvioPendiente(): void {
+  envioPendiente = null
+}
+
+// Con el wifi colgado el navegador espera minutos y la pantalla se queda
+// en "Guardando…"; pasado esto se avisa y se puede reintentar
+const ESPERA_PEDIDO_MS = 20_000
+
+async function enviarPedido<T>(cuerpo: Record<string, unknown>, huella: string): Promise<T> {
+  const corte = new AbortController()
+  const reloj = window.setTimeout(() => corte.abort(), ESPERA_PEDIDO_MS)
+  try {
+    const guardado = await request<T>('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify({ ...cuerpo, clave_envio: claveDeEnvio(huella) }),
+      signal: corte.signal,
+    })
+    olvidarEnvioPendiente()
+    return guardado
+  } catch (e) {
+    if (corte.signal.aborted) throw new Error('La red no respondió, intenta de nuevo')
+    throw e
+  } finally {
+    window.clearTimeout(reloj)
+  }
+}
+
 export interface MenuOrdenIn {
   menu_id: number
   cantidad: number
@@ -1200,14 +1247,11 @@ export const api = {
     bebidas: { bebida_id: number; cantidad: number }[] = [],
     pago?: PagoTerminal,
   ) =>
-    request<{ orden: OrdenOut; local: DatosLocal }>('/api/orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        items, menus, duracion_seg: duracionSeg, origen, mesa_ids: mesaIds, entrega, copias, bebidas,
-        pago: pago === undefined ? undefined : pago === 'pendiente' ? 'pendiente' : 'pagado',
-        metodo_pago: pago === undefined || pago === 'pendiente' ? undefined : pago,
-      }),
-    }),
+    enviarPedido<{ orden: OrdenOut; local: DatosLocal }>({
+      items, menus, duracion_seg: duracionSeg, origen, mesa_ids: mesaIds, entrega, copias, bebidas,
+      pago: pago === undefined ? undefined : pago === 'pendiente' ? 'pendiente' : 'pagado',
+      metodo_pago: pago === undefined || pago === 'pendiente' ? undefined : pago,
+    }, JSON.stringify([items, menus, bebidas])),
 
   // ---- Cambios a una orden ya registrada (el cliente se arrepintió) ----
   agregarAOrden: (
@@ -1986,7 +2030,8 @@ export function subtotalExtras(linea: MenuCarrito): number {
 export function esperadoEnCaja(estado: CajaEstado): number {
   return Math.round(
     ((estado.monto_apertura ?? 0) + estado.ventas_efectivo - (estado.egresos ?? 0)
-      - (estado.por_cobrar ?? 0) + (estado.vueltos_pendientes ?? 0)) * 100,
+      - (estado.por_cobrar ?? 0) + (estado.vueltos_pendientes ?? 0)
+      + (estado.cobrado_de_otros_dias ?? 0)) * 100,
   ) / 100
 }
 

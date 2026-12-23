@@ -110,8 +110,8 @@ function TicketCuerpo({ orden, id }: Props & { id?: string }) {
         </span>
       </div>
       {orden.reimpresion && <div className="ticket-pago">** REIMPRESIÓN **</div>}
-      {orden.pago_al_pedir && (
-        <div className="ticket-pago">{orden.pago_al_pedir === 'pagado' ? 'PAGADO' : '** NO PAGÓ **'}</div>
+      {(orden.pagada || orden.pago_pendiente || orden.pago_al_pedir) && (
+        <div className="ticket-pago">{orden.pagada ? 'PAGADO' : '** NO PAGÓ **'}</div>
       )}
       {orden.tipo_servicio === 'mixto' && (
         <div className="ticket-servicio">🥡 MIXTO — parte para llevar</div>
@@ -265,6 +265,9 @@ export function TicketCierre({ estado, egresos, local }: {
           )}
           {(estado.vueltos_pendientes ?? 0) > 0 && (
             <tr><td>Vueltos por dar (de más)</td><td className="ticket-subtotal">+{soles(estado.vueltos_pendientes ?? 0)}</td></tr>
+          )}
+          {(estado.cobrado_de_otros_dias ?? 0) > 0 && (
+            <tr><td>Cobrado de otros días</td><td className="ticket-subtotal">+{soles(estado.cobrado_de_otros_dias ?? 0)}</td></tr>
           )}
           <tr><td>Esperado en caja</td><td className="ticket-subtotal">{soles(esperado)}</td></tr>
           <tr><td>Contado</td><td className="ticket-subtotal">{soles(estado.monto_contado ?? 0)}</td></tr>

@@ -415,6 +415,9 @@ push a `main` y en cada pull request.
 La base de datos (`backend/pos.db`) guarda todas las ventas. **Mientras el servidor corre,
 se respalda solo**: refresca `backend/backups/pos-AAAA-MM-DD.db` cada 30 minutos (una copia
 por día, conserva las últimas 60). Ante una falla del disco se pierde como máximo media hora.
+En la nube (con `DATABASE_PATH` en un volumen) la carpeta `backups/` va junto a la base, dentro
+del volumen, con las últimas 14; si queda poco disco no copia, para no dejar sin espacio a los
+pedidos. Están en el mismo disco que la base: conviene bajar una copia afuera cada tanto.
 
 Para forzar una copia manual (por ejemplo al cierre, o hacia un USB):
 
